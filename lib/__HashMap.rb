@@ -1,3 +1,5 @@
+require 'pry-byebug'
+
 class Node
   attr_accessor :key, :value, :next_node, :data
  
@@ -11,11 +13,12 @@ class Node
 end
 
 class LinkedList
-  attr_accessor :head, :tail, 
+  attr_accessor :head, :tail, :length
 
   def initialize(head = nil, tail = nil)
     self.head = head
     self.tail = tail
+    self.length = 0
   end
 
   def append(node)
@@ -33,11 +36,10 @@ class LinkedList
   def traverse_list(index = nil, counter = 0, start_with_head = true)
     current_node = head
     while current_node = current_node.next_node
-      data = yield current_node, index, counter, start_with_head if block_given?
+      yield current_node, index, counter, start_with_head if block_given?
       counter += 1
       start_with_head = false
     end
-    data
   end
 end
 
@@ -68,45 +70,69 @@ class HashMap
 
   def set(key, value)
     index = hash(key)
-    puts index
     node = Node.new(key, value)
-    if self.buckets[index].nil?
+    unless self.buckets[index].nil?
+      self.buckets[index].append(node)
+    else
       list = LinkedList.new
       self.buckets[index] = list
+      self.buckets[index].append(node)
     end
-    self.buckets[index].append(node)
+    self.buckets[index].length += 1
   end
 
   def get(key)
-    hashed_key = hash(key)
-    list = buckets[hashed_key]
-    buckets[hashed_key].traverse_list do |current_node|
-      puts "key: #{key} : current_node: #{current_node}"
-      return list.head.value if key == list.head.key
-      return list.current_node.value if current_node.key == key 
+    index = hash(key)
+    return self.buckets[index].head.value if self.buckets[index].head.key == key
+    self.buckets[index].traverse_list do |current_node|
+      if current_node.key == key
+        return current_node.value
+      else
+        return "Key not found"
+      end
     end
   end
-  # Use the following whenever accessing a bucket through an index
-  #     raise IndexError if index.negative? || index >= @buckets.length
+
+#  def has?(key)
+#    puts "key is: #{key}"
+#    self.buckets.each do |bucket|
+#      if bucket.class == LinkedList
+#        puts "bucket not empty"
+#      else
+#        puts "nothing in bucket"
+#      end
+#    end
+#  end
+
+
+
+
+  def has?(key)
+    self.buckets.each do |bucket| 
+      next unless bucket.class == LinkedList
+      bucket.traverse_list do |current_node, index, counter, 
+                                      starts_with_head = true|
+        return true if bucket.head.key == key && starts_with_head == true
+        return true if current_node.key == key
+      end
+    end
+    return false
+  end
 end
 
-list = LinkedList.new
-node1 = Node.new('name', 'matt')
-node2 = Node.new('color', 'red')
-node3 = Node.new('what', 'yes')
+hash_map = HashMap.new
 
-list.append(node1)
-list.append(node2)
-list.append(node3)
-
-list.traverse_list do |current_node, index, counter, starts_with_head| 
-  puts list.head.value if starts_with_head == true
-  puts current_node.value 
-end
+hash_map.set('kristen', 'orange')
+hash_map.set('matt', 'blue')
+hash_map.set('natu', 'red')
+hash_map.set('bobby', 'black')
 
 
+puts hash_map.get('kristen')
+puts hash_map.get('bobby')
 
-
-
-
-
+puts hash_map.has?('kristen')
+puts hash_map.has?('matt')
+puts hash_map.has?('natu')
+puts hash_map.has?('bobby')
+puts hash_map.has?('richard')
