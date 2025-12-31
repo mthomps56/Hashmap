@@ -1,5 +1,6 @@
 require 'pry-byebug'
 
+# Each bucket's linked list holds a key: value pair and a next_node pointer.
 class Node
   attr_accessor :key, :value, :next_node, :data
  
@@ -12,29 +13,53 @@ class Node
   end
 end
 
+# Each bucket of the hash map is a linked list of nodes.
 class LinkedList
-  attr_accessor :head, :tail, :length
+  attr_accessor :pre_head, :head, :tail, :length
 
   def initialize(head = nil, tail = nil)
+    self.pre_head = Node.new(nil, self.head)
     self.head = head
     self.tail = tail
     self.length = 0
   end
 
   def append(node)
-    self.head = node if self.head.nil?
-    self.tail.next_node = node unless self.tail.nil?
+    self.pre_head.next_node = self.head
+    if self.head == nil
+      self.head = node
+    elsif self.head.next_node == nil
+      self.head.next_node = node
+    end
     self.tail = node
+    #self.tail.next_node = self.tail
   end
+
+#  def append(node)
+#    if self.head.nil?
+#      self.head = node 
+#      puts "if self.head.nil?" #if self.head.nil?
+#    end
+#    if self.head.next_node.nil?
+#      self.head.next_node = node 
+#      puts "if self.head.next_node.nil?" #if self.head.next_node.nil?
+#    end
+#    unless self.tail.nil?
+#      self.tail.next_node = node #unless self.tail.nil?
+#      self.tail = node
+#      puts "unless self.tail.nil?"
+#    end
+#  end
 
   def prepend(node)
     place_holder = self.head
     self.head = node
     head.next_node = place_holder
   end
-
+  
   def traverse_list(index = nil, counter = 0, start_with_head = true)
-    current_node = head
+    current_node = pre_head
+    current_node.next_node = head
     while current_node = current_node.next_node
       yield current_node, index, counter, start_with_head if block_given?
       counter += 1
@@ -69,15 +94,11 @@ class HashMap
   end
 
   def set(key, value)
-    index = hash(key)
     node = Node.new(key, value)
-    unless self.buckets[index].nil?
-      self.buckets[index].append(node)
-    else
-      list = LinkedList.new
-      self.buckets[index] = list
-      self.buckets[index].append(node)
-    end
+    index = hash(key)
+    self.buckets[index] = LinkedList.new unless self.buckets[index].class == 
+                                                                  LinkedList
+    self.buckets[index].append(node)
     self.buckets[index].length += 1
   end
 
@@ -93,11 +114,31 @@ class HashMap
     return false 
   end
 
+  def remove(key)
+    index = hash(key)
+    if buckets[index].head.key == key
+      buckets[index].head == nil
+      if buckets[index].head.next_node.class == Node
+        buckets[index].head = buckets[index].head.next_node 
+        unless buckets[index].head.next_node.class == Node
+          buckets[index].tail = buckets[index].head
+        end
+      end
+    else
+      current_node = buckets[index].head.next_node
+      if current_node.key == key
+        buckets[index].head.next_node = current_node.next_node
+      else
+        current_node = current_node.next_node
+      end
+    end
+  end
+
   def has?(key)
     index = hash(key)
-    return false if self.buckets[index].head == nil
-    return true if self.buckets[index].head.key == key 
-    self.buckets[index].traverse_list do |current_node|
+    return false if buckets[index].class == NilClass
+    return true if buckets[index].head.key == key 
+    buckets[index].traverse_list do |current_node|
       if current_node.key == key
         return true
       end
@@ -113,78 +154,59 @@ class HashMap
     self.total_keys
   end
 
-  def remove(key)
-    counter = 0
-    index = hash(key)
-    current_node = self.buckets[index].head
-    loop do
-      if current_node.key == key
-        previous_node = current_node.next_node
-          self.buckets[index].head = previous_node if counter < 1
-      else
-        previous_node = current_node
-        current_node = current_node.next_node
-        counter += 1
-      end
-      puts current_node
-      break if current_node.next_node.nil?
-    end
-  end
-
   def clear
     self.buckets = Array.new(16)
   end
 
   def keys
     keys = []
-    self.buckets.each do |bucket|
-      if bucket.class == LinkedList
-        keys << bucket.head.key if bucket.length <= 1
-        bucket.traverse_list do |current_node, i, c, starts_with_head|
-          keys << bucket.head.key if starts_with_head
-          keys << current_node.key
-        end
+    buckets.each do |bucket|
+      next if bucket.class == NilClass
+      bucket.traverse_list do |current_node|
+        keys << current_node.key
       end
     end
-    return keys
-  end
-  def values
-    values = []
-    self.buckets.each do |bucket|
-      if bucket.class == LinkedList
-        values << bucket.head.value if bucket.length <= 1
-        bucket.traverse_list do |current_node, i, c, starts_with_head|
-          values << bucket.head.value if starts_with_head
-          values << current_node.value
-        end
-      end
-    end
-    return values
+    keys
   end
 
-  def entries
-    head_taken = true
-    pairs = []
-    self.buckets.each do |bucket|
-      if bucket.class == LinkedList
-        pair = []
-#        if bucket.length <= 1 || head_taken == true
-        if head_taken == true
-          pair << bucket.head.key
-          pair << bucket.head.value 
-          pairs << pair
-        end
-        bucket.traverse_list do |current_node, i, c, starts_with_head|
-          pair << current_node.key
-          pair << current_node.value
-          pairs << pair
-        end
-        head_taken = false
+  def values
+    values = []
+    buckets.each do |bucket|
+      next if bucket.class == NilClass
+      bucket.traverse_list do |current_node|
+        values << current_node.value
       end
     end
-    pairs
+    values
   end
+
+#  def entries
+#    head_taken = true
+#    pairs = []
+#    self.buckets.each do |bucket|
+#      if bucket.class == LinkedList
+#        pair = []
+#        if bucket.length <= 1
+#          pair << bucket.head.key
+#          pair << bucket.head.value 
+#          pairs << pair
+#        end
+#        bucket.traverse_list do |current_node, i, c, starts_with_head|
+#          if starts_with_head == true
+#            pair << bucket.head.key
+#            pair << bucket.head.value
+#            pairs << pair
+#          end
+#          pair << current_node.key
+#          pair << current_node.value
+#          pairs << pair
+#        end
+#      end
+#    end
+#    pairs
+#  end
 end
+
 
 hash_map = HashMap.new
 
@@ -192,13 +214,27 @@ hash_map.set('matt', 'red')
 hash_map.set('natu', 'blue')
 hash_map.set('kratos', 'magenta')
 hash_map.set('kristina', 'black')
-puts hash_map.has?('matt')
 
+puts hash_map.has?('natu')
+
+hash_map.remove_('natu')
+puts hash_map.has?('natu')
+
+#puts
+#puts "######################################"
+#puts hash_map.buckets[index].class
+#puts "######################################"
 
 #entries = hash_map.entries
 #p entries
+#ll = LinkedList.new
+#node = Node.new('key', 'value')
+#ll.append(node)
+#node = Node.new('butt', 'stuff')
+#ll.append(node)
+#p ll
 
 
-
-hash_map.remove('matt')
-puts hash_map.has?('matt')
+#hash_map.remove('kratos')
+#puts hash_map.has?('kratos')
+#puts "END"
