@@ -24,32 +24,28 @@ class LinkedList
     self.length = 0
   end
 
-  def append(node)
-    self.pre_head.next_node = self.head
-    if self.head == nil
-      self.head = node
-    elsif self.head.next_node == nil
-      self.head.next_node = node
+  def overwrite(key, value)
+    traverse_list do |node|
+      if node.key == key
+        node.value = value
+      end
     end
-    self.tail = node
-    #self.tail.next_node = self.tail
   end
 
-#  def append(node)
-#    if self.head.nil?
-#      self.head = node 
-#      puts "if self.head.nil?" #if self.head.nil?
-#    end
-#    if self.head.next_node.nil?
-#      self.head.next_node = node 
-#      puts "if self.head.next_node.nil?" #if self.head.next_node.nil?
-#    end
-#    unless self.tail.nil?
-#      self.tail.next_node = node #unless self.tail.nil?
-#      self.tail = node
-#      puts "unless self.tail.nil?"
-#    end
-#  end
+  def append(node)
+    self.pre_head.next_node = self.head
+    if head == nil
+      self.head = node
+    elsif head.next_node == nil
+      self.head.next_node = node
+    end
+    if tail.nil?
+      self.tail = node
+    else
+      self.tail.next_node = node
+    end
+    self.tail = node
+  end
 
   def prepend(node)
     place_holder = self.head
@@ -68,53 +64,94 @@ class LinkedList
   end
 end
 
+# The hash map stores linked lists in its array 
+# (or buckets) that consist of a Node(s)
 class HashMap
-  attr_accessor :load_factor, :capacity, :num_of_buckets,
-                :buckets, :total_keys
+  attr_accessor :load_factor, :capacity, :buckets, 
+                :max_used_buckets, :number_of_keys
 
   def initialize(load_factor = 0.75, capacity = 16)
     @load_factor = load_factor
     @capacity = capacity
-    @num_of_buckets = 16
-    @buckets = Array.new(16)
-    @total_keys = 0
+    @buckets = Array.new(capacity)
+
+    # Max amount of buckets before the amount of buckets doubles
+    @max_used_buckets = load_factor * capacity
+
+    # Stores the number of keys in the map, including 
+    # linked lists with more than one node
+    @number_of_keys = 0
   end
 
+  def copy_map
+    new_buckets = Array.new(capacity) 
+    buckets.each_with_index do |list, location|
+      new_buckets[location] = list
+    end
+    self.buckets = new_buckets
+  end
+
+  def check_map_size
+    used_buckets = 0
+    buckets.each { |b| used_buckets += 1 if b.class == LinkedList }
+#    puts
+#    puts "#################################################"
+#    puts "used buckets #{used_buckets}"
+#    puts "max_used_buckets #{max_used_buckets}"
+#    puts "capacity before: #{capacity}"
+    self.capacity *= 2 if used_buckets >= max_used_buckets 
+#    puts "capacity after: #{capacity}"
+#    puts "#################################################"
+    new_size = capacity * load_factor 
+#    copy_map if new_size > max_used_buckets
+  end
+  
   def hash(key)
+    # Formula to create a hash code out of the keys of
+    # a key value pair
     hash_code = 0
     prime_number = 31
 
     key.each_char do |char| 
       hash_code = prime_number * hash_code + char.ord 
-#      puts "key: #{key}.each_char { |#{char}| #{hash_code} = #{prime_number} *"
-#         + "#{hash_code} + #{char.ord} }"
     end
     hash_code = hash_code % 16
     return hash_code
   end
 
   def set(key, value)
+    # Appends a Node to a bucket's LinkedList. Creates a
+    # linked list of the bucket is empty.
     node = Node.new(key, value)
     index = hash(key)
-    self.buckets[index] = LinkedList.new unless self.buckets[index].class == 
-                                                                  LinkedList
+
+    # If the key already exists, overwrite it's value.
+    has?(key) ? buckets[index].overwrite(key, value) : 
+      self.buckets[index] = LinkedList.new unless self.buckets[index].class == 
+                                                                    LinkedList
+#    self.buckets[index][key] = value if has?(key)
+
     self.buckets[index].append(node)
     self.buckets[index].length += 1
+    check_map_size
   end
-
+  
   def get(key)
+    # Finds and retrieves a value's key from the hash map.
+    # Returns nil if the key is not found.
     index = hash(key)
     return self.buckets[index].head.value if self.buckets[index].head.key == key
-    return false if self.buckets[index].length <= 1
+    return nil if self.buckets[index].length <= 1
     self.buckets[index].traverse_list do |current_node|
       if current_node.key == key
         return current_node.value
       end
     end
-    return false 
+    return nil 
   end
 
   def remove(key)
+    # Removes a Node from a bucket's LinkedList by key. 
     index = hash(key)
     if buckets[index].head.key == key
       buckets[index].head == nil
@@ -135,8 +172,10 @@ class HashMap
   end
 
   def has?(key)
+    # Returns true if a key exists. Return's false otherwise. 
     index = hash(key)
-    return false if buckets[index].class == NilClass
+    raise IndexError if index.negative? || index >= @buckets.length
+    return false if buckets[index].class == NilClass 
     return true if buckets[index].head.key == key 
     buckets[index].traverse_list do |current_node|
       if current_node.key == key
@@ -147,11 +186,12 @@ class HashMap
   end
 
   def length
-    self.buckets.each do |bucket|
+    # Returns the number of stored keys in the HashMap
+    buckets.each do |bucket|
       next if bucket.class == NilClass
-      self.total_keys += bucket.length
+      self.number_of_keys += bucket.length
     end
-    self.total_keys
+    number_of_keys
   end
 
   def clear
@@ -159,6 +199,7 @@ class HashMap
   end
 
   def keys
+    # Returns an array of all keys in the HashMap.
     keys = []
     buckets.each do |bucket|
       next if bucket.class == NilClass
@@ -170,6 +211,7 @@ class HashMap
   end
 
   def values
+    # Returns an array of all values in the HashMap
     values = []
     buckets.each do |bucket|
       next if bucket.class == NilClass
@@ -179,62 +221,47 @@ class HashMap
     end
     values
   end
+  
+  def entries
+    # Returns an array consisting of arrays of all key/value pairs.
+    keys_and_values = []
+    buckets.each do |bucket|
+      unless bucket.nil?
+        bucket.traverse_list do |node|
+          keys_and_values << [node.key, node.value]
+        end
+      end
+    end
+    keys_and_values
+  end
 
-#  def entries
-#    head_taken = true
-#    pairs = []
-#    self.buckets.each do |bucket|
-#      if bucket.class == LinkedList
-#        pair = []
-#        if bucket.length <= 1
-#          pair << bucket.head.key
-#          pair << bucket.head.value 
-#          pairs << pair
-#        end
-#        bucket.traverse_list do |current_node, i, c, starts_with_head|
-#          if starts_with_head == true
-#            pair << bucket.head.key
-#            pair << bucket.head.value
-#            pairs << pair
-#          end
-#          pair << current_node.key
-#          pair << current_node.value
-#          pairs << pair
-#        end
-#      end
-#    end
-#    pairs
-#  end
+  end
+
+test = HashMap.new
+
+test.set('apple', 'red')
+#test.set('banana', 'yellow')
+#test.set('carrot', 'orange')
+#test.set('dog', 'brown')
+#test.set('elephant', 'gray')
+#test.set('frog', 'green')
+#test.set('grape', 'purple')
+#test.set('hat', 'black')
+#test.set('ice cream', 'white')
+#test.set('jacket', 'blue')
+#test.set('kite', 'pink')
+
+test.set('apple', 'green')
+test.set('apple', 'blue')
+#test.set('apple', 'black')
+puts test.get('apple')
+#puts test.length
+
+index = test.hash('apple')
+test.buckets[index].overwrite('apple', 'choo')
+puts test.get('apple')
+test.buckets[index].traverse_list do |current_node, i, counter|
+  puts "key: #{current_node.key}--value: #{current_node.value}"
+  puts "counter: #{counter}"
 end
 
-
-hash_map = HashMap.new
-
-hash_map.set('matt', 'red')
-hash_map.set('natu', 'blue')
-hash_map.set('kratos', 'magenta')
-hash_map.set('kristina', 'black')
-
-puts hash_map.has?('natu')
-
-hash_map.remove_('natu')
-puts hash_map.has?('natu')
-
-#puts
-#puts "######################################"
-#puts hash_map.buckets[index].class
-#puts "######################################"
-
-#entries = hash_map.entries
-#p entries
-#ll = LinkedList.new
-#node = Node.new('key', 'value')
-#ll.append(node)
-#node = Node.new('butt', 'stuff')
-#ll.append(node)
-#p ll
-
-
-#hash_map.remove('kratos')
-#puts hash_map.has?('kratos')
-#puts "END"
